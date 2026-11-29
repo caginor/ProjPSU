@@ -5,7 +5,7 @@ from Assets.AssetLoader import AssetLoader
 from InventoryHandler.InventoryHandler import InventoryHandler
 from Player.Player import Player
 from Settings.Settings import settings
-from UI.Backgrounds import create_background, create_vignette, get_shade
+from Raycasting.Scene import Scene
 from UI.Door import Door, Side
 from UI.GameElementDrawer import GameElementDrawer
 from UI.ScreenWriter import ScreenWriter
@@ -19,7 +19,8 @@ class Game:
         self.running = True
         self.won = False
 
-        InventoryHandler.initialize({})
+        self.assets = AssetLoader.load_assets()
+        InventoryHandler.initialize(self.assets)
 
         self.game_map = GameMap()
         spawn_x, spawn_y, spawn_angle = self.game_map.load_level(0)
@@ -27,17 +28,8 @@ class Game:
         self.screen_writer = ScreenWriter(screen)
         self.drawer = GameElementDrawer(screen, self.clock)
 
-        door_surf = pygame.Surface(settings.door.Animation_size).convert()
-        door_surf.fill((90, 50, 25))
-        self.door = Door(door_surf)
-
-        self.background = create_background()
-        self.vignette = create_vignette()
-
-        self.fov = math.pi / 3
-        self.num_rays = 320
-        self.ray_width = settings.screen.Width // self.num_rays
-        self.z_buffer: list[float] = [settings.view.Distance] * self.num_rays
+        self.door = Door(self.assets["door_anim"])
+        self.scene = Scene()
 
         self.unlocked_doors: set[tuple[int, int, int]] = set()
         self.status_message = self.game_map.level_name
@@ -194,110 +186,6 @@ class Game:
         self._update_door_prompt()
         InventoryHandler.update(self.player.inventory, self.player.keys)
 
-    def _cast_rays(self) -> None:
-        start_angle = self.player.angle - self.fov / 2
-        delta_angle = self.fov / self.num_rays
-        max_depth = settings.view.Distance
-        half_h = settings.screen.Half_of_game_height
-
-        wall_colors = {
-            1: (130, 135, 145),
-            2: (200, 60, 60),
-            3: (60, 110, 220),
-            4: (70, 200, 90),
-            5: (225, 185, 55),
-        }
-
-        for ray in range(self.num_rays):
-            angle = start_angle + ray * delta_angle
-            sin_a = math.sin(angle)
-            cos_a = math.cos(angle)
-
-            depth = 0.0
-            hit_tile = 0
-            while depth < max_depth:
-                depth += 0.03
-                target_x = int(self.player.x + cos_a * depth)
-                target_y = int(self.player.y + sin_a * depth)
-                tile = self.game_map.get_tile(target_x, target_y)
-                if tile != 0:
-                    hit_tile = tile
-                    break
-
-            if hit_tile != 0:
-                corrected_depth = depth * math.cos(self.player.angle - angle)
-                self.z_buffer[ray] = corrected_depth
-
-                wall_h = min(
-                    settings.screen.Game_height,
-                    int(settings.raycasting.Walls_height / (corrected_depth + 0.0001)),
-                )
-                shade = get_shade(corrected_depth)
-                base_color = wall_colors.get(hit_tile, (120, 120, 120))
-                shaded_color = tuple(int(c * shade) for c in base_color)
-
-                rect = pygame.Rect(
-                    ray * self.ray_width,
-                    half_h - wall_h // 2,
-                    self.ray_width + 1,
-                    wall_h,
-                )
-                pygame.draw.rect(self.screen, shaded_color, rect)
-            else:
-                self.z_buffer[ray] = max_depth
-
-    def _draw_items_3d(self) -> None:
-        item_colors = {
-            "key_red": (255, 70, 70),
-            "key_blue": (70, 140, 255),
-            "coal": (60, 60, 65),
-            "gauze": (240, 240, 245),
-            "bottle": (90, 210, 220),
-        }
-
-        visible_items = []
-        for item in self.game_map.world_items:
-            if item["collected"]:
-                continue
-            dx = item["x"] - self.player.x
-            dy = item["y"] - self.player.y
-            dist = math.hypot(dx, dy)
-            if 0.2 < dist < settings.view.Distance:
-                visible_items.append((dist, dx, dy, item))
-
-        visible_items.sort(key=lambda entry: entry[0], reverse=True)
-
-        half_w = settings.screen.Width // 2
-        half_h = settings.screen.Half_of_game_height
-
-        for dist, dx, dy, item in visible_items:
-            theta = math.atan2(dy, dx)
-            gamma = theta - self.player.angle
-            while gamma > math.pi:
-                gamma -= 2 * math.pi
-            while gamma < -math.pi:
-                gamma += 2 * math.pi
-
-            if abs(gamma) > self.fov / 2 + 0.2:
-                continue
-
-            screen_x = int(half_w + (gamma / (self.fov / 2)) * half_w)
-            ray_idx = int(screen_x // self.ray_width)
-
-            if 0 <= ray_idx < self.num_rays and dist >= self.z_buffer[ray_idx]:
-                continue
-
-            proj_height = int(settings.raycasting.Walls_height / dist)
-            radius = max(6, proj_height // 8)
-            screen_y = half_h + proj_height // 3
-
-            shade = get_shade(dist)
-            base_color = item_colors.get(item["id"], (255, 220, 60))
-            color = tuple(int(c * shade) for c in base_color)
-
-            pygame.draw.circle(self.screen, color, (screen_x, screen_y), radius)
-            pygame.draw.circle(self.screen, (255, 255, 255), (screen_x, screen_y), radius, 1)
-
     def _draw_minimap(self) -> None:
         tile_px = 14
         margin = 20
@@ -342,10 +230,7 @@ class Game:
             self.screen.fill((0, 0, 0))
         else:
             self.drawer.draw_hud(self.player, self.status_message, self.door_hint)
-            self.screen.blit(self.background, (0, 0))
-            self._cast_rays()
-            self._draw_items_3d()
-            self.screen.blit(self.vignette, (0, 0))
+            self.scene.draw(self.screen, self.player, self.game_map, self.assets)
 
             self.drawer.draw_crosshair()
             self.drawer.draw_fps()
