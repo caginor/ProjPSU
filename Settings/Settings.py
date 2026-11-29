@@ -76,6 +76,7 @@ class Textures:
             "exit": "textures/exit.png",                # выход на улицу
             "stairs": "textures/stairs.png",            # лестница (вниз и вверх)
             "door_anim": "textures/door_anim.png",      # дверь для анимации перехода
+            "door_locked": "textures/door_locked.png",  # запертая дверь (клетка 6)
             "key": "textures/key.png",                  # ключ (светлый/серый, красится в цвет)
             "coal": "textures/coal.png",
             "gauze": "textures/gauze.png",

@@ -11,6 +11,7 @@
 """
 import pygame
 
+from pathlib import Path
 from Logging.Logger import Logger
 from Settings.Settings import settings
 

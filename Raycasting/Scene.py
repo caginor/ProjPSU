@@ -17,5 +17,8 @@ class Scene:
 
     def draw(self, screen: pygame.Surface, player, game_map, textures) -> None:
         screen.blit(self.background, (0, 0))
-        RayCaster.cast_rays(screen, player, game_map, textures)
+        z_buffer = RayCaster.cast_rays(screen, player, game_map, textures)
+        screen.set_clip((0, 0, screen.get_width(), self.background.get_height()))
+        SpriteDrawer.draw_sprites(screen, player, game_map.world_items, z_buffer, textures)
+        screen.set_clip(None)
         screen.blit(self.vignette, (0, 0))

@@ -80,7 +80,11 @@ class Game:
             else:
                 self.door_hint = "Выход закрыт: нужен противогаз (уголь, марля, бутылка)"
         elif tile == 5:
-            self.door_hint = "Нажмите [E], чтобы перейти на следующий этаж"
+            target_name = self.game_map.get_level_name(self.game_map.stairs_target)
+            if target_name:
+                self.door_hint = f"Нажмите [E], чтобы перейти: {target_name}"
+            else:
+                self.door_hint = "Переход между этажами закрыт"
 
     def _pass_through_door(self, tx: int, ty: int) -> None:
         """Переносит игрока на противоположную сторону двери (tx, ty), оставляя её на карте."""
@@ -134,17 +138,23 @@ class Game:
             else:
                 self._set_status("Без противогаза наружу нельзя!")
         elif tile == 5:
-            if self.game_map.has_next_level():
-                self.door.start(self._go_to_next_level, Side.Dir_right)
+            target = self.game_map.stairs_target
+            if self.game_map.get_level_name(target):
+                # Лестница между этажами переключает уровень сразу: анимация
+                # открытия двери здесь не нужна.
+                self._go_to_floor(target)
             else:
-                self._set_status("Дальше прохода нет")
+                self._set_status("Переход между этажами закрыт")
 
-    def _go_to_next_level(self) -> None:
-        next_idx = self.game_map.level_index + 1
-        spawn_x, spawn_y, spawn_angle = self.game_map.load_level(next_idx)
-        self.player.x = spawn_x
-        self.player.y = spawn_y
-        self.player.angle = spawn_angle
+    def _go_to_floor(self, target: int) -> None:
+        """Мгновенный переход через жёлтую дверь в обе стороны, без анимации.
+
+        Этаж назначения и его точка выхода определены данными уровня, поэтому
+        одна и та же дверь ведёт туда и обратно.
+        """
+        spawn_pose = self.game_map.load_level(target)
+        landing = self.game_map.get_stairs_landing()
+        self.player.set_pose(*(landing or spawn_pose))
         self._set_status(self.game_map.level_name, 4.0)
 
     def _win_game(self) -> None:
