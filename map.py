@@ -9,6 +9,7 @@ class GameMap:
         self.level_index: int = 0
         self.level_name: str = ""
         self.stairs_target: int | None = None
+        self.gas_config: dict | None = None
         self.grid: list[list[int]] = []
         self.world_items: list[dict] = []
         self.height: int = 0
@@ -21,6 +22,7 @@ class GameMap:
         data = LEVELS[index]
         self.level_name = data["name"]
         self.stairs_target = data.get("stairs_target")
+        self.gas_config = data.get("gas")
         self.grid = [list(map(int, row)) for row in data["grid"]]
         self.height = len(self.grid)
         self.width = len(self.grid[0])

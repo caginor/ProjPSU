@@ -2,11 +2,14 @@ import math
 import pygame
 
 from Assets.AssetLoader import AssetLoader
+from Gas.GasCloud import GasCloud
+from Gas.Suffocation import Suffocation
 from InventoryHandler.InventoryHandler import InventoryHandler
 from Player.Player import Player
 from Settings.Settings import settings
 from Raycasting.Scene import Scene
 from UI.Door import Door, Side
+from UI.GasOverlay import GasOverlay, tint_minimap_color
 from UI.GameElementDrawer import GameElementDrawer
 from UI.ScreenWriter import ScreenWriter
 from map import GameMap
@@ -18,6 +21,7 @@ class Game:
         self.clock = pygame.time.Clock()
         self.running = True
         self.won = False
+        self.dead = False
 
         self.assets = AssetLoader.load_assets()
         InventoryHandler.initialize(self.assets)
@@ -35,6 +39,30 @@ class Game:
         self.status_message = self.game_map.level_name
         self.status_timer = 4.0
         self.door_hint = ""
+
+        # Газ: у каждого этажа своё облако (создаётся при первом входе на этаж)
+        self.gas_clouds: dict[int, GasCloud | None] = {}
+        self.gas: GasCloud | None = None
+        self.suffocation = Suffocation(settings.gas.Kill_time, settings.gas.Recovery_time)
+        self.gas_overlay = GasOverlay()
+        self.gas_density = 0.0       # густота газа вокруг игрока (для эффектов)
+        self.gas_proximity = 0.0     # 0..1: как близко газ, пока он не дошёл
+        self._in_gas = False
+        self._warned = False
+        self._enter_level_gas()
+
+    def _enter_level_gas(self) -> None:
+        """Берёт газ текущего этажа. Создаётся при первом заходе; пока игрок на другом
+        этаже, газ здесь стоит и продолжает с того же места, когда игрок вернётся."""
+        index = self.game_map.level_index
+        if index not in self.gas_clouds:
+            config = self.game_map.gas_config
+            self.gas_clouds[index] = (
+                GasCloud(self.game_map.grid, config["source"], config["duration"]) if config else None
+            )
+        self.gas = self.gas_clouds[index]
+        self._in_gas = False
+        self._warned = False
 
     def _set_status(self, text: str, duration: float = 3.5) -> None:
         self.status_message = text
@@ -111,7 +139,9 @@ class Game:
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     self.running = False
-                elif event.key == pygame.K_e and not self.won and not self.door.active:
+                elif event.key == pygame.K_r and self.dead:
+                    self._restart()
+                elif event.key == pygame.K_e and not self.won and not self.dead and not self.door.active:
                     self._interact()
 
     def _interact(self) -> None:
@@ -155,6 +185,7 @@ class Game:
         spawn_pose = self.game_map.load_level(target)
         landing = self.game_map.get_stairs_landing()
         self.player.set_pose(*(landing or spawn_pose))
+        self._enter_level_gas()
         self._set_status(self.game_map.level_name, 4.0)
 
     def _win_game(self) -> None:
@@ -187,14 +218,62 @@ class Game:
             if self.status_timer <= 0:
                 self.status_message = ""
 
-        if self.won or self.door.active:
+        if self.won or self.dead or self.door.active:
             self.door_hint = ""
             return
 
         self.player.update(dt, self.game_map)
         self._check_item_pickups()
+        self._update_gas(dt)
         self._update_door_prompt()
         InventoryHandler.update(self.player.inventory, self.player.keys)
+
+    def _update_gas(self, dt: float) -> None:
+        """Газ растёт, игрок дышит или задыхается; на 100% удушья - смерть."""
+        if self.gas is None:
+            self.gas_density = self.gas_proximity = 0.0
+            self.suffocation.update(dt, 0.0)
+            return
+
+        self.gas.update(dt)
+        protected = settings.gas.Mask_protects and self.player.has_mask
+        px, py = self.player.x, self.player.y
+
+        self.gas_density = 0.0 if protected else self.gas.density(px, py)
+        gap = None if protected else self.gas.distance_to_front(px, py)
+        warning = settings.gas.Warning_distance
+        self.gas_proximity = 0.0 if gap is None else max(0.0, 1.0 - gap / warning)
+
+        self.suffocation.update(dt, self.gas_density)
+        if self.suffocation.dead:
+            self.dead = True
+
+        in_gas = self.gas_density > 0
+        if in_gas and not self._in_gas:
+            self._set_status("Газ! Вы задыхаетесь - уходите из зелёной зоны!", 3.0)
+        elif self._in_gas and not in_gas and not protected:
+            self._set_status("Вы вышли из газа", 2.0)
+        self._in_gas = in_gas
+
+        if gap is not None and 0 < gap < warning and not self._warned:
+            self._set_status("Газ приближается!", 2.5)
+            self._warned = True
+        elif gap is None or gap > warning + 2:
+            self._warned = False
+
+    def _restart(self) -> None:
+        """Новая партия после смерти: инвентарь, ключи, двери, газ и этаж - с нуля."""
+        self.player.reset()
+        self.unlocked_doors.clear()
+        self.gas_clouds.clear()
+        self.suffocation.reset()
+        self.gas_density = self.gas_proximity = 0.0
+        self.dead = False
+        spawn = self.game_map.load_level(0)
+        self.player.set_pose(*spawn)
+        self._enter_level_gas()
+        InventoryHandler.update(self.player.inventory, self.player.keys)
+        self._set_status(self.game_map.level_name, 4.0)
 
     def _draw_minimap(self) -> None:
         tile_px = 14
@@ -220,7 +299,12 @@ class Game:
             for x in range(self.game_map.width):
                 tile = self.game_map.get_tile(x, y)
                 rect = pygame.Rect(offset_x + x * tile_px, offset_y + y * tile_px, tile_px - 1, tile_px - 1)
-                pygame.draw.rect(self.screen, tile_colors.get(tile, (80, 80, 80)), rect)
+                color = tile_colors.get(tile, (80, 80, 80))
+                if self.gas is not None:
+                    density = self.gas.density(x + 0.5, y + 0.5)
+                    if density > 0:
+                        color = tint_minimap_color(color, density)
+                pygame.draw.rect(self.screen, color, rect)
 
         for item in self.game_map.world_items:
             if not item["collected"]:
@@ -241,14 +325,19 @@ class Game:
         else:
             self.drawer.draw_hud(self.player, self.status_message, self.door_hint)
             self.scene.draw(self.screen, self.player, self.game_map, self.assets)
+            self.gas_overlay.draw(self.screen, self.gas_density, self.gas_proximity, self.suffocation.level)
 
             self.drawer.draw_crosshair()
             self.drawer.draw_fps()
             self._draw_minimap()
+            if self.gas is not None:
+                self.gas_overlay.draw_timer(self.screen, self.gas.time_left, self.gas.captured)
 
         self.door.draw(self.screen)
         if self.won:
             self.screen_writer.draw_win_screen()
+        elif self.dead:
+            self.screen_writer.draw_death_screen()
 
         pygame.display.flip()
 

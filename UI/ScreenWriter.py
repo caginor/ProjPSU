@@ -28,6 +28,14 @@ class ScreenWriter:
         TextWriter.draw_text(self.screen, "Спасибо за игру", (center_x, center_y + 40), 28, center=True)
         TextWriter.draw_text(self.screen, "Нажмите ESC для выхода", (center_x, center_y + 100), 22, Color.Gray, center=True)
 
+    def draw_death_screen(self) -> None:
+        center_x = settings.screen.Width // 2
+        center_y = settings.screen.Height // 2
+        Fade.draw_fade(self.screen, 0.75)
+        TextWriter.draw_text(self.screen, "ВЫ ЗАДОХНУЛИСЬ", (center_x, center_y - 40), 64, Color.Red, True, True)
+        TextWriter.draw_text(self.screen, "Нажмите R, чтобы начать заново", (center_x, center_y + 40), 28, center=True)
+        TextWriter.draw_text(self.screen, "Нажмите ESC для выхода", (center_x, center_y + 100), 22, Color.Gray, center=True)
+
     def show_text_screen(self, text: Text, hold: float) -> bool:
         """Текст на чёрном фоне: плавно появляется, держится hold секунд, плавно исчезает.
         Пропуск - любая клавиша или клик.

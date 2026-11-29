@@ -65,6 +65,16 @@ class PlayerSettings:
     Radius: float = 0.2                      # радиус хитбокса
 
 @dataclass
+class GasSettings:
+    """Зелёный газ и удушье"""
+
+    Kill_time: float = 10.0          # секунд в самом густом газе до смерти
+    Recovery_time: float = 6.0       # секунд на чистом воздухе, чтобы отдышаться полностью
+    Mask_protects: bool = True       # собранный противогаз защищает от газа
+    Warning_distance: float = 6.0    # за сколько клеток пути до газа экран начинает зеленеть
+
+
+@dataclass
 class Textures:
     """Имена текстур для стен, предметов, ключей и анимации двери."""
 
@@ -151,6 +161,7 @@ class Settings:
     door: Door = field(default_factory=Door)
     clip: Clip = field(default_factory=Clip)
     player: PlayerSettings = field(default_factory=PlayerSettings)
+    gas: GasSettings = field(default_factory=GasSettings)
     textures: Textures = field(default_factory=Textures)
 
     def __post_init__(self) -> None:

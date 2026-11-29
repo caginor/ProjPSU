@@ -33,6 +33,9 @@ MODULES = [
     "UI.Door",
     "UI.GameElementDrawer",
     "UI.ScreenWriter",
+    "UI.GasOverlay",
+    "Gas.GasCloud",
+    "Gas.Suffocation",
     "Intro.IntroPlayer",
     "GameManager.GameManager",
     "Assets.AssetLoader",
@@ -106,6 +109,13 @@ def check_screens() -> None:
     assert writer.show_title_screen(), "титул должен отработать до конца"
     assert writer.show_messages(), "сообщения должны отработать до конца"
     writer.draw_win_screen()
+    writer.draw_death_screen()
+
+    from UI.GasOverlay import GasOverlay
+    overlay = GasOverlay()
+    overlay.draw(screen, 0.6, 0.4, 0.7)
+    overlay.draw_timer(screen, 83.0, False)
+    overlay.draw_timer(screen, 0.0, True)
     pygame.display.flip()
 
 
