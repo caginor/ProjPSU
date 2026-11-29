@@ -146,7 +146,7 @@ class Door:
 class Clip:
     """Видеопролог. Файла нет или moviepy не стоит - интро пропускается, игра стартует."""
 
-    Path: str = "intro/video.mp4"
+    Path: str = "Intro/video.mp4"
 
 
 @dataclass
