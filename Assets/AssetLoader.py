@@ -62,7 +62,7 @@ class AssetLoader:
         path: str, name: str, size: tuple[int, int] | None = None, alpha: bool = False
     ) -> pygame.Surface:
         try:
-            image = pygame.image.load(path)
+            image = pygame.image.load(str(Path(__file__).resolve().parent.parent / path))
         except (FileNotFoundError, pygame.error) as exc:
             Logger.error(f"AssetLoader: can't load {path}: {exc}")
             image = AssetLoader.make_fallback(name, size)

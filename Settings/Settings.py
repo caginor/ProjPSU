@@ -13,6 +13,7 @@
 (python -m Settings.Settings) и только для отладки, читателя у него нет.
 """
 import json
+import math
 from dataclasses import asdict, dataclass, field
 
 import pygame
@@ -44,7 +45,18 @@ class ViewDistance:
 
 @dataclass
 class Raycasting:
-    Walls_height: int = 1000
+    Fov: float = math.pi / 3
+    Ray_width: int = 4
+    Sprite_scale: float = 0.3
+    Half_fov: float = field(init=False)
+    Num_rays: int = field(init=False, default=0)
+    Delta_angle: float = field(init=False, default=0.0)
+    # Пикселей на одну клетку карты на расстоянии 1. Значение задаёт и ширину,
+    # и высоту: куб 1x1x1 проецируется квадратом. Считается в Settings.__post_init__.
+    Walls_height: float = field(init=False, default=0.0)
+
+    def __post_init__(self) -> None:
+        self.Half_fov = self.Fov / 2
 
 @dataclass
 class PlayerSettings:
@@ -54,9 +66,7 @@ class PlayerSettings:
 
 @dataclass
 class Textures:
-    """Имена - контракт между рендером и остальными: стены берутся по Models.Tiles.TILE_TEXTURES,
-    предметы - по id из карты. 'key' - одна картинка, из неё красятся ключи из Keys.Names.
-    Нет файла - рисуется цветная заглушка (см. Assets/Assets.py)."""
+    """Имена текстур для стен, предметов, ключей и анимации двери."""
 
     Paths: dict = field(
         default_factory=lambda: {
@@ -139,8 +149,17 @@ class Settings:
     title: Title = field(default_factory=Title)
     door: Door = field(default_factory=Door)
     clip: Clip = field(default_factory=Clip)
-    player: PlayerSettings = field(default_factory=PlayerSettings)   # [Человек 1]
+    player: PlayerSettings = field(default_factory=PlayerSettings)
     textures: Textures = field(default_factory=Textures)
+
+    def __post_init__(self) -> None:
+        rays = self.raycasting
+        rays.Num_rays = math.ceil(self.screen.Width / rays.Ray_width)
+        rays.Delta_angle = rays.Fov / rays.Num_rays
+        # Фокусное расстояние в пикселях. Блок 1x1 занимает по горизонтали и
+        # по вертикали одинаковое количество пикселей (квадратная проекция).
+        # Не задавать Walls_height вручную: 1000 при 1920x1080 растягивал блоки.
+        rays.Walls_height = (self.screen.Width / 2) / math.tan(rays.Half_fov)
 
 settings = Settings()
 

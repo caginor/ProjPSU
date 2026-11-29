@@ -14,7 +14,7 @@ import pygame
 from Settings.Settings import settings
 
 class Player:
-    def __init__(self, x: float = 1.5, y: float = 1.5, angle: float = 0.0) -> None:
+    def __init__(self, x: float = 0.0, y: float = 0.0, angle: float = 0.0) -> None:
         self.x = x
         self.y = y
         self.angle = angle
@@ -22,7 +22,8 @@ class Player:
         self.keys: set[str] = set()        # 'key_red', 'key_blue'
         self.has_mask: bool = False
 
-    # ---------- поза ----------
+    # TODO(человек 1): update/rotate/move и коллизии - поверх этих полей.
+
     @property
     def pose(self) -> tuple[float, float, float]:
         return self.x, self.y, self.angle
@@ -39,7 +40,6 @@ class Player:
         self.keys.clear()
         self.has_mask = False
 
-    # ---------- движение ----------
     def update(self, dt: float, game_map) -> None:
         """dt - секунды."""
         keys = pygame.key.get_pressed()
